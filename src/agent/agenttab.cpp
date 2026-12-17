@@ -110,7 +110,7 @@ void AgentTab::buildUI()
     mainLayout->addLayout(headerLayout);
 
     // 2. Collapsible LLM & Safety Settings group
-    configGroup = new QGroupBox(tr("LLM Provider & Safety Settings"), this);
+    configGroup = new QGroupBox(tr("LLM Provider && Safety Settings"), this);
     QGridLayout* cfgLayout = new QGridLayout(configGroup);
     cfgLayout->setContentsMargins(8, 8, 8, 8);
     cfgLayout->setSpacing(6);
