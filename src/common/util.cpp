@@ -1,4 +1,5 @@
-﻿#include "util.h"
+#include "util.h"
+#include <QElapsedTimer>
 
 Util::ClientType Util::clientType = CLIENTTYPE_OFFICIAL;
 
@@ -10,6 +11,8 @@ Ui::MainWindow* Util::ui = nullptr;
 Util::Util(QObject *parent) : QObject(parent)
 {
     isRequiringOutput = false;
+    isRunning = false;
+    abortRequested = false;
     requiredOutput = new QString();
     timeStamp = QTime::currentTime();
     qRegisterMetaType<Util::ClientType>("Util::ClientType");
@@ -85,6 +88,74 @@ QString Util::execCMDWithOutput(const QString& cmd, ReturnTrigger trigger, bool 
     // otherwise, if the raw output contains one of the expected outputs, the result is the raw output,
     // otherwise, the result is empty(as a failed flag).
     return (trigger.expectedOutputs.isEmpty() || isResultFound || rawOutput ? *requiredOutput : "");
+}
+
+QString Util::execCMDForAgent(const QString& cmd, int maxWaitMs, int idleWaitMs, const QString& expectedRegex)
+{
+    if(!isRunning)
+        return QString();
+
+    const int boundedMax = qBound(500, maxWaitMs, 60000);
+    const int boundedIdle = qBound(200, idleWaitMs, boundedMax);
+
+    QRegularExpression re;
+    const bool hasPattern = !expectedRegex.trimmed().isEmpty();
+    if(hasPattern)
+    {
+        re.setPattern(expectedRegex);
+        re.setPatternOptions(QRegularExpression::DotMatchesEverythingOption);
+    }
+
+    abortRequested = false;
+    isRequiringOutput = true;
+    requiredOutput->clear();
+
+    QElapsedTimer totalTimer;
+    QElapsedTimer idleTimer;
+    totalTimer.start();
+
+    bool gotAnyOutput = false;
+    int lastLength = 0;
+
+    execCMD(cmd);
+
+    while(isRunning && !abortRequested && totalTimer.elapsed() < boundedMax)
+    {
+        QApplication::processEvents(QEventLoop::AllEvents, 50);
+
+        if(requiredOutput->length() != lastLength)
+        {
+            lastLength = requiredOutput->length();
+            gotAnyOutput = true;
+            idleTimer.start();
+        }
+
+        if(hasPattern && re.isValid() && re.match(*requiredOutput).hasMatch())
+        {
+            delay(150);
+            break;
+        }
+
+        if(!hasPattern && gotAnyOutput && idleTimer.elapsed() >= boundedIdle)
+        {
+            break;
+        }
+
+        QThread::msleep(15);
+    }
+
+    isRequiringOutput = false;
+    return *requiredOutput;
+}
+
+void Util::abortCommandWait()
+{
+    abortRequested = true;
+}
+
+bool Util::getRunningState() const
+{
+    return isRunning;
 }
 
 void Util::delay(unsigned int msec)

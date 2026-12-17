@@ -1,4 +1,4 @@
-﻿#ifndef UTIL_H
+#ifndef UTIL_H
 #define UTIL_H
 
 #include <QObject>
@@ -55,6 +55,9 @@ public:
 
     void execCMD(const QString& cmd);
     QString execCMDWithOutput(const QString& cmd, ReturnTrigger trigger = 10000, bool rawOutput = false);
+    QString execCMDForAgent(const QString& cmd, int maxWaitMs = 8000, int idleWaitMs = 1500, const QString& expectedRegex = QString());
+    void abortCommandWait();
+    bool getRunningState() const;
     void delay(unsigned int msec);
     static ClientType getClientType();
     static int rawTabIndex;
@@ -70,6 +73,7 @@ public slots:
 private:
     bool isRequiringOutput;
     bool isRunning;
+    bool abortRequested;
     QString* requiredOutput;
     QTime timeStamp;
     static ClientType clientType;
