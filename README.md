@@ -23,6 +23,11 @@ A cross-platform GUI for [Proxmark3](https://github.com/Proxmark/proxmark3)/[Pro
     + Analyze Access Bits
     + Support Chinese Magic Card
 + Have basic support for LF commands
++ Embedded AI Agent dock/tab with multi-step Proxmark3 tool calling
+    + Supports OpenAI-compatible APIs (OpenAI, OpenRouter, Ollama, vLLM), Anthropic (Claude), and Google Gemini
+    + Configurable command safety policy (auto-run read-only commands and prompt before mutating/unknown commands, always ask, or auto-approve) with inline command editing and Stop abort
+    + One-click quick workflows (Auto-Identify Card, Analyze Console, Mifare Audit, LF / T55xx Inspect)
+    + Reads API keys from UI (optional local save) or environment variables (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`)
 + Customize UI  
 + ...  
 
