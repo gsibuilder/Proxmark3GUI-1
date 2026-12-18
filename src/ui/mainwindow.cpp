@@ -3,6 +3,7 @@
 
 #include <QJsonDocument>
 #include <QDirIterator>
+#include <utility>
 
 MainWindow::MainWindow(QWidget *parent):
     QMainWindow(parent)
@@ -28,7 +29,6 @@ MainWindow::MainWindow(QWidget *parent):
     });
 
     settings = new QSettings("GUIsettings.ini", QSettings::IniFormat);
-    settings->setIniCodec("UTF-8");
 
     pm3Thread = new QThread(this);
     connect(QApplication::instance(), &QApplication::aboutToQuit, pm3Thread, &QThread::quit);
@@ -238,7 +238,7 @@ void MainWindow::on_PM3_connectButton_clicked()
 #else
         // need implementation(or test if space works)
         // sh -c '. "<path>">>/dev/null && env'
-        envSetProcess.start("sh -c \' . \"" + envScript.absoluteFilePath() + "\">>/dev/null && env");
+        envSetProcess.start("sh", QStringList() << "-c" << QString(". \"%1\">>/dev/null && env").arg(envScript.absoluteFilePath()));
 #endif
         envSetProcess.waitForReadyRead(10000);
         QString envSetResult = QString(envSetProcess.readAll());
@@ -986,7 +986,7 @@ void MainWindow::on_MF_Sniff_loadButton_clicked() // use a tmp file to support c
     qDebug() << filename;
     if(filename != "")
     {
-        QString tmpFile = "tmp" + QString::number(QDateTime::currentDateTimeUtc().toTime_t()) + defaultExtension;
+        QString tmpFile = "tmp" + QString::number(QDateTime::currentSecsSinceEpoch()) + defaultExtension;
         if(QFile::copy(filename, clientTracePath.absolutePath() + "/" + tmpFile))
         {
             mifare->loadSniff(tmpFile);
@@ -1023,7 +1023,7 @@ void MainWindow::on_MF_Sniff_saveButton_clicked()
     qDebug() << filename;
     if(filename != "")
     {
-        QString tmpFile = "tmp" + QString::number(QDateTime::currentDateTimeUtc().toTime_t()) + defaultExtension;
+        QString tmpFile = "tmp" + QString::number(QDateTime::currentSecsSinceEpoch()) + defaultExtension;
         mifare->saveSniff(tmpFile);
         for(int i = 0; i < 100; i++)
         {
@@ -1141,7 +1141,7 @@ void MainWindow::uiInit()
     MFCardTypeBtnGroup->addButton(ui->MF_Type_1kButton, 1);
     MFCardTypeBtnGroup->addButton(ui->MF_Type_2kButton, 2);
     MFCardTypeBtnGroup->addButton(ui->MF_Type_4kButton, 4);
-    connect(MFCardTypeBtnGroup, QOverload<int, bool>::of(&QButtonGroup::buttonToggled), this, &MainWindow::MF_onMFCardTypeChanged);
+    connect(MFCardTypeBtnGroup, &QButtonGroup::idToggled, this, &MainWindow::MF_onMFCardTypeChanged);
 
     ui->MF_keyWidget->installEventFilter(this);
     ui->MF_dataWidget->installEventFilter(this);
@@ -1325,7 +1325,7 @@ void MainWindow::agentInit()
         obj.insert("working_dir", clientWorkingDir != nullptr ? clientWorkingDir->absolutePath() : QString());
 
         QJsonArray ports;
-        for(const QString& p : qAsConst(portList))
+        for(const QString& p : std::as_const(portList))
             ports.append(p);
         obj.insert("available_ports", ports);
         return obj;
@@ -1555,7 +1555,7 @@ void MainWindow::loadClientPathList()
     settings->endGroup();
 
     ui->PM3_pathBox->clear();
-    for(const QString& clientPath : qAsConst(m_clientPathList))
+    for(const QString& clientPath : std::as_const(m_clientPathList))
         ui->PM3_pathBox->addItem(clientPath);
 }
 

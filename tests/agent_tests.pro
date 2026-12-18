@@ -1,5 +1,5 @@
 QT += core gui widgets network testlib
-CONFIG += c++11 testcase console
+CONFIG += c++17 testcase console
 CONFIG -= app_bundle
 
 DEFINES += QT_DEPRECATED_WARNINGS
