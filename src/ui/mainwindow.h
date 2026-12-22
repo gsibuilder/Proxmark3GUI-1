@@ -1,4 +1,4 @@
-﻿#ifndef MAINWINDOW_H
+#ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
 #include <QMainWindow>
@@ -27,13 +27,16 @@
 #include <QDockWidget>
 #include <QMenu>
 
+#include "agent/agenttab.h"
 #include "common/myeventfilter.h"
 #include "common/pm3process.h"
+#include "module/iso14443_4tab.h"
 #include "module/mifare.h"
 #include "module/lf.h"
 #include "module/t55xxtab.h"
 #include "common/util.h"
 #include "ui/mf_trailerdecoderdialog.h"
+#include <QJsonObject>
 
 QT_BEGIN_NAMESPACE
 namespace Ui
@@ -253,9 +256,12 @@ private:
     QDir* clientWorkingDir;
 
     T55xxTab* t55xxTab;
+    Iso14443_4Tab* iso14443_4Tab;
+    AgentTab* agentTab;
     Mifare* mifare;
     LF* lf;
     Util* util;
+    QJsonObject currentConfigJson;
 
     QList<QDockWidget*> dockList;
     QMenu* contextMenu;
@@ -265,6 +271,7 @@ private:
     QStringList m_clientPathList;
 
     void signalInit();
+    void agentInit();
     void MF_widgetReset();
     void setTableItem(QTableWidget *widget, int row, int column, const QString& text);
     void addClientPath(const QString& path);

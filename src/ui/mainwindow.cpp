@@ -1,8 +1,9 @@
-﻿#include "mainwindow.h"
+#include "mainwindow.h"
 #include "ui_mainwindow.h"
 
 #include <QJsonDocument>
 #include <QDirIterator>
+#include <utility>
 
 MainWindow::MainWindow(QWidget *parent):
     QMainWindow(parent)
@@ -28,7 +29,6 @@ MainWindow::MainWindow(QWidget *parent):
     });
 
     settings = new QSettings("GUIsettings.ini", QSettings::IniFormat);
-    settings->setIniCodec("UTF-8");
 
     pm3Thread = new QThread(this);
     connect(QApplication::instance(), &QApplication::aboutToQuit, pm3Thread, &QThread::quit);
@@ -43,8 +43,14 @@ MainWindow::MainWindow(QWidget *parent):
     mifare = new Mifare(ui, util, this);
     lf = new LF(ui, util, this);
     t55xxTab = new T55xxTab(util);
+    iso14443_4Tab = new Iso14443_4Tab(this);
+    iso14443_4Tab->setCommandRunners(
+        [this](const QString& cmd, int timeoutMs) { return util->execCMDWithOutput(cmd, timeoutMs); },
+        [this](const QString& cmd) { util->execCMD(cmd); });
+    agentTab = new AgentTab(settings, this);
     connect(lf, &LF::LFfreqConfChanged, this, &MainWindow::onLFfreqConfChanged);
     connect(t55xxTab, &T55xxTab::setParentGUIState, this, &MainWindow::setState);
+    connect(iso14443_4Tab, &Iso14443_4Tab::setParentGUIState, this, &MainWindow::setState);
     ui->funcTab->insertTab(2, t55xxTab, tr("T55xx"));
 
     keyEventFilter = new MyEventFilter(QEvent::KeyPress);
@@ -53,6 +59,8 @@ MainWindow::MainWindow(QWidget *parent):
     // hide unused tabs
 //    ui->funcTab->removeTab(1);
     ui->funcTab->removeTab(3);
+    ui->funcTab->insertTab(4, iso14443_4Tab, tr("ISO 14443-4"));
+    ui->funcTab->insertTab(5, agentTab, tr("AI Agent"));
 
     portSearchTimer = new QTimer(this);
     portSearchTimer->setInterval(2000);
@@ -71,6 +79,8 @@ MainWindow::MainWindow(QWidget *parent):
 
 MainWindow::~MainWindow()
 {
+    if(agentTab != nullptr)
+        agentTab->stopAgent();
     delete ui;
     emit killPM3();
     pm3Thread->exit(0);
@@ -94,9 +104,10 @@ void MainWindow::loadConfig()
 
     QByteArray configData = configList.readAll();
     QJsonDocument configJson(QJsonDocument::fromJson(configData));
-    mifare->setConfigMap(configJson.object()["mifare classic"].toObject().toVariantMap());
-    lf->setConfigMap(configJson.object()["lf"].toObject().toVariantMap());
-    t55xxTab->setConfigMap(configJson.object()["t55xx"].toObject().toVariantMap());
+    currentConfigJson = configJson.object();
+    mifare->setConfigMap(currentConfigJson["mifare classic"].toObject().toVariantMap());
+    lf->setConfigMap(currentConfigJson["lf"].toObject().toVariantMap());
+    t55xxTab->setConfigMap(currentConfigJson["t55xx"].toObject().toVariantMap());
 }
 
 void MainWindow::initUI() // will be called by main.app
@@ -104,6 +115,7 @@ void MainWindow::initUI() // will be called by main.app
     ui->retranslateUi(this);
     uiInit();
     signalInit();
+    agentInit();
     setState(false);
     dockInit();
 }
@@ -232,7 +244,7 @@ void MainWindow::on_PM3_connectButton_clicked()
 #else
         // need implementation(or test if space works)
         // sh -c '. "<path>">>/dev/null && env'
-        envSetProcess.start("sh -c \' . \"" + envScript.absoluteFilePath() + "\">>/dev/null && env");
+        envSetProcess.start("sh", QStringList() << "-c" << QString(". \"%1\">>/dev/null && env").arg(envScript.absoluteFilePath()));
 #endif
         envSetProcess.waitForReadyRead(10000);
         QString envSetResult = QString(envSetProcess.readAll());
@@ -286,6 +298,8 @@ void MainWindow::onPM3StateChanged(bool st, const QString& info)
 {
     pm3state = st;
     setState(st);
+    if(agentTab != nullptr)
+        agentTab->setPM3Connected(st);
     if(st == true)
     {
         portSearchTimer->stop();
@@ -316,6 +330,9 @@ void MainWindow::refreshOutput(const QString& output)
 
 void MainWindow::on_stopButton_clicked()
 {
+    if(agentTab != nullptr)
+        agentTab->stopAgent();
+
     if(!pm3state)
         on_PM3_disconnectButton_clicked();
     else
@@ -975,7 +992,7 @@ void MainWindow::on_MF_Sniff_loadButton_clicked() // use a tmp file to support c
     qDebug() << filename;
     if(filename != "")
     {
-        QString tmpFile = "tmp" + QString::number(QDateTime::currentDateTimeUtc().toTime_t()) + defaultExtension;
+        QString tmpFile = "tmp" + QString::number(QDateTime::currentSecsSinceEpoch()) + defaultExtension;
         if(QFile::copy(filename, clientTracePath.absolutePath() + "/" + tmpFile))
         {
             mifare->loadSniff(tmpFile);
@@ -1012,7 +1029,7 @@ void MainWindow::on_MF_Sniff_saveButton_clicked()
     qDebug() << filename;
     if(filename != "")
     {
-        QString tmpFile = "tmp" + QString::number(QDateTime::currentDateTimeUtc().toTime_t()) + defaultExtension;
+        QString tmpFile = "tmp" + QString::number(QDateTime::currentSecsSinceEpoch()) + defaultExtension;
         mifare->saveSniff(tmpFile);
         for(int i = 0; i < 100; i++)
         {
@@ -1130,7 +1147,7 @@ void MainWindow::uiInit()
     MFCardTypeBtnGroup->addButton(ui->MF_Type_1kButton, 1);
     MFCardTypeBtnGroup->addButton(ui->MF_Type_2kButton, 2);
     MFCardTypeBtnGroup->addButton(ui->MF_Type_4kButton, 4);
-    connect(MFCardTypeBtnGroup, QOverload<int, bool>::of(&QButtonGroup::buttonToggled), this, &MainWindow::MF_onMFCardTypeChanged);
+    connect(MFCardTypeBtnGroup, &QButtonGroup::idToggled, this, &MainWindow::MF_onMFCardTypeChanged);
 
     ui->MF_keyWidget->installEventFilter(this);
     ui->MF_dataWidget->installEventFilter(this);
@@ -1302,6 +1319,108 @@ void MainWindow::signalInit()
     connect(ui->Set_UI_Opacity_slider, &QSlider::valueChanged, ui->Set_UI_Opacity_Box, &QSpinBox::setValue);
 }
 
+void MainWindow::agentInit()
+{
+    AgentBackend backend;
+
+    backend.getDeviceStatus = [this]() -> QJsonObject {
+        QJsonObject obj;
+        obj.insert("connected", pm3state);
+        obj.insert("client_type", Util::getClientType() == Util::CLIENTTYPE_ICEMAN ? "iceman" : "official");
+        obj.insert("hw_version", PM3VersionBar != nullptr ? PM3VersionBar->text() : QString());
+        obj.insert("working_dir", clientWorkingDir != nullptr ? clientWorkingDir->absolutePath() : QString());
+
+        QJsonArray ports;
+        for(const QString& p : std::as_const(portList))
+            ports.append(p);
+        obj.insert("available_ports", ports);
+        return obj;
+    };
+
+    backend.getRecentOutput = [this](int maxLines) -> QString {
+        const QString fullText = ui->Raw_outputEdit->toPlainText();
+        const QStringList lines = fullText.split('\n');
+        if(lines.size() <= maxLines)
+            return fullText;
+        return lines.mid(lines.size() - maxLines).join('\n');
+    };
+
+    backend.getMifareState = [this]() -> QJsonObject {
+        QJsonObject obj;
+        const Mifare::CardType ct = mifare->getCardType();
+        obj.insert("card_type", ct.typeText);
+        obj.insert("sectors", ct.sector_size);
+        obj.insert("blocks", ct.block_size);
+        obj.insert("uid", mifare->data_getUID());
+
+        QJsonArray keys;
+        for(int row = 0; row < ui->MF_keyWidget->rowCount(); ++row)
+        {
+            const QString keyA = ui->MF_keyWidget->item(row, 1) ? ui->MF_keyWidget->item(row, 1)->text().trimmed() : QString();
+            const QString keyB = ui->MF_keyWidget->item(row, 2) ? ui->MF_keyWidget->item(row, 2)->text().trimmed() : QString();
+            if(!keyA.isEmpty() || !keyB.isEmpty())
+            {
+                QJsonObject kObj;
+                kObj.insert("sector", row);
+                if(!keyA.isEmpty())
+                    kObj.insert("key_a", keyA);
+                if(!keyB.isEmpty())
+                    kObj.insert("key_b", keyB);
+                keys.append(kObj);
+            }
+        }
+        obj.insert("discovered_keys", keys);
+
+        int populatedBlocks = 0;
+        for(int row = 0; row < ui->MF_dataWidget->rowCount(); ++row)
+        {
+            if(ui->MF_dataWidget->item(row, 2) && !ui->MF_dataWidget->item(row, 2)->text().trimmed().isEmpty())
+                ++populatedBlocks;
+        }
+        obj.insert("populated_blocks", populatedBlocks);
+        return obj;
+    };
+
+    backend.getCommandConfig = [this]() -> QJsonObject {
+        if(!currentConfigJson.isEmpty())
+            return currentConfigJson;
+        QString filename = ui->Set_Client_configFileBox->currentData().toString();
+        if(filename == "(ext)")
+            filename = ui->Set_Client_configPathEdit->text();
+        QFile configFile(filename);
+        if(configFile.open(QFile::ReadOnly | QFile::Text))
+        {
+            QJsonDocument doc = QJsonDocument::fromJson(configFile.readAll());
+            if(doc.isObject())
+                return doc.object();
+        }
+        return QJsonObject();
+    };
+
+    backend.runPm3Command = [this](const QString& cmd, int timeoutMs, const QString& expectedRegex, bool* okOut) -> QString {
+        if(!pm3state || !util->getRunningState())
+        {
+            if(okOut != nullptr)
+                *okOut = false;
+            return QString();
+        }
+        refreshCMD(cmd);
+        setState(false);
+        const QString output = util->execCMDForAgent(cmd, timeoutMs, 1500, expectedRegex);
+        setState(true);
+        if(okOut != nullptr)
+            *okOut = true;
+        return output;
+    };
+
+    backend.abortPm3Command = [this]() {
+        util->abortCommandWait();
+    };
+
+    agentTab->setBackend(backend);
+    agentTab->setPM3Connected(pm3state);
+}
+
 void MainWindow::setStatusBar(QLabel * target, const QString& text)
 {
     if(target == PM3VersionBar)
@@ -1384,6 +1503,8 @@ void MainWindow::setButtonsEnabled(bool st)
     ui->Raw_sendCMDButton->setEnabled(st);
     ui->LF_LFconfigGroupBox->setEnabled(st);
     ui->LF_operationGroupBox->setEnabled(st);
+    if(iso14443_4Tab != nullptr)
+        iso14443_4Tab->setControlsEnabled(st);
 }
 
 void MainWindow::on_GroupBox_clicked(bool checked)
@@ -1442,7 +1563,7 @@ void MainWindow::loadClientPathList()
     settings->endGroup();
 
     ui->PM3_pathBox->clear();
-    for(const QString& clientPath : qAsConst(m_clientPathList))
+    for(const QString& clientPath : std::as_const(m_clientPathList))
         ui->PM3_pathBox->addItem(clientPath);
 }
 

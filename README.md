@@ -23,6 +23,16 @@ A cross-platform GUI for [Proxmark3](https://github.com/Proxmark/proxmark3)/[Pro
     + Analyze Access Bits
     + Support Chinese Magic Card
 + Have basic support for LF commands
++ ISO 14443-4 / ISO-DEP Inspector & APDU dock/tab
+    + Read UID, ATQA, SAK, ATS, and historical bytes (`hf 14a info` / `hf 14a reader`)
+    + Send ISO 7816-4 APDUs (`hf 14a apdu`) with presets, TLV decoding, and SW1/SW2 status-word parsing
+    + Sniff and decode 14A traces (`hf 14a sniff` / `trace list -t 14a`)
+    + Inspect MIFARE DESFire metadata, application IDs, and free memory (`hf mfdes info` / `lsapp` / `freemem`)
++ Embedded AI Agent dock/tab with multi-step Proxmark3 tool calling
+    + Supports OpenAI-compatible APIs (OpenAI, OpenRouter, Ollama, vLLM), Anthropic (Claude), and Google Gemini
+    + Configurable command safety policy (auto-run read-only commands and prompt before mutating/unknown commands, always ask, or auto-approve) with inline command editing and Stop abort
+    + One-click quick workflows (Auto-Identify Card, Analyze Console, Mifare Audit, LF / T55xx Inspect)
+    + Reads API keys from UI (optional local save) or environment variables (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`)
 + Customize UI  
 + ...  
 
@@ -57,11 +67,11 @@ You can also download them in SourceForge
 cd ~
 sudo apt-get update
 sudo apt-get install git build-essential
-sudo apt-get install qt5-default libqt5serialport5-dev
+sudo apt-get install qt6-base-dev libqt6serialport6-dev qmake6
 git clone https://github.com/wh201906/Proxmark3GUI.git --depth=1
 cd Proxmark3GUI
 mkdir build && cd build
-qmake ../src
+qmake6 ../src
 make -j4 && make clean
 ./Proxmark3GUI
 ```
@@ -70,8 +80,8 @@ make -j4 && make clean
 ```
 cd ~
 brew update
-brew install qt@5
-brew link qt5 --force
+brew install qt
+brew link qt --force
 git clone https://github.com/wh201906/Proxmark3GUI.git --depth=1
 cd Proxmark3GUI
 mkdir build && cd build

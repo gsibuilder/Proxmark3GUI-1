@@ -1,4 +1,4 @@
-﻿#include "pm3process.h"
+#include "pm3process.h"
 
 PM3Process::PM3Process(QThread* thread, QObject* parent): QProcess(parent)
 {
@@ -120,14 +120,28 @@ void PM3Process::setSerialListener(bool state)
     setSerialListener(currPort, state);
 }
 
-void PM3Process::onTimeout() //when the proxmark3 client is unexpectedly terminated or the PM3 hardware is removed, the isBusy() will return false(only tested on Windows);
+void PM3Process::onTimeout() // detect if the proxmark3 client terminated or the PM3 hardware was disconnected
 {
-//    isBusy() is a deprecated function because it will block the serial port when the port is not in use.
-//    However, the PM3 client is supposed to use the target serial port exclusively, so it should be fine
-//    isBusy() will always return false on Raspbian, in this case, check "Keep the client active" in the Settings panel.
-//
-//    qDebug()<<portInfo->isBusy();
-    if(!portInfo->isBusy())
+    if(state() == QProcess::NotRunning)
+    {
+        killPM3();
+        return;
+    }
+
+    if(currPort.isEmpty())
+        return;
+
+    bool portPresent = false;
+    const QList<QSerialPortInfo> ports = QSerialPortInfo::availablePorts();
+    for(const QSerialPortInfo& info : ports)
+    {
+        if(info.portName() == currPort || info.systemLocation() == currPort)
+        {
+            portPresent = true;
+            break;
+        }
+    }
+    if(!portPresent)
     {
         killPM3();
     }
@@ -159,7 +173,14 @@ void PM3Process::onReadyRead()
 void PM3Process::setProcEnv(const QStringList* env)
 {
 //    qDebug() << "passed Env List" << *env;
-    this->setEnvironment(*env);
+    QProcessEnvironment procEnv;
+    for(const QString& entry : *env)
+    {
+        const int eqIndex = entry.indexOf('=');
+        if(eqIndex > 0)
+            procEnv.insert(entry.left(eqIndex), entry.mid(eqIndex + 1));
+    }
+    this->setProcessEnvironment(procEnv);
     //    qDebug() << "final Env List" << processEnvironment().toStringList();
 }
 

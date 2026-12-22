@@ -1,8 +1,8 @@
-QT       += core gui serialport
+QT       += core gui serialport network
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
-CONFIG += c++11
+CONFIG += c++17
 
 # The following define makes your compiler emit warnings if you use
 # any Qt feature that has been marked deprecated (the exact warnings
@@ -16,10 +16,15 @@ DEFINES += QT_DEPRECATED_WARNINGS
 #DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
 
 SOURCES += \
+    agent/agentengine.cpp \
+    agent/agenttab.cpp \
+    agent/commandclassifier.cpp \
+    agent/llmclient.cpp \
     common/myeventfilter.cpp \
     main.cpp \
     common/pm3process.cpp \
     common/util.cpp \
+    module/iso14443_4tab.cpp \
     module/lf.cpp \
     module/mifare.cpp \
     module/t55xxtab.cpp \
@@ -30,9 +35,14 @@ SOURCES += \
     ui/mf_attack_hardnesteddialog.cpp \
 
 HEADERS += \
+    agent/agentengine.h \
+    agent/agenttab.h \
+    agent/commandclassifier.h \
+    agent/llmclient.h \
     common/myeventfilter.h \
     common/pm3process.h \
     common/util.h \
+    module/iso14443_4tab.h \
     module/lf.h \
     module/mifare.h \
     module/t55xxtab.h \
