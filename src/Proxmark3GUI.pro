@@ -24,6 +24,7 @@ SOURCES += \
     main.cpp \
     common/pm3process.cpp \
     common/util.cpp \
+    module/iso14443_4tab.cpp \
     module/lf.cpp \
     module/mifare.cpp \
     module/t55xxtab.cpp \
@@ -41,6 +42,7 @@ HEADERS += \
     common/myeventfilter.h \
     common/pm3process.h \
     common/util.h \
+    module/iso14443_4tab.h \
     module/lf.h \
     module/mifare.h \
     module/t55xxtab.h \

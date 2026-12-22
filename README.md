@@ -23,6 +23,11 @@ A cross-platform GUI for [Proxmark3](https://github.com/Proxmark/proxmark3)/[Pro
     + Analyze Access Bits
     + Support Chinese Magic Card
 + Have basic support for LF commands
++ ISO 14443-4 / ISO-DEP Inspector & APDU dock/tab
+    + Read UID, ATQA, SAK, ATS, and historical bytes (`hf 14a info` / `hf 14a reader`)
+    + Send ISO 7816-4 APDUs (`hf 14a apdu`) with presets, TLV decoding, and SW1/SW2 status-word parsing
+    + Sniff and decode 14A traces (`hf 14a sniff` / `trace list -t 14a`)
+    + Inspect MIFARE DESFire metadata, application IDs, and free memory (`hf mfdes info` / `lsapp` / `freemem`)
 + Embedded AI Agent dock/tab with multi-step Proxmark3 tool calling
     + Supports OpenAI-compatible APIs (OpenAI, OpenRouter, Ollama, vLLM), Anthropic (Claude), and Google Gemini
     + Configurable command safety policy (auto-run read-only commands and prompt before mutating/unknown commands, always ask, or auto-approve) with inline command editing and Stop abort

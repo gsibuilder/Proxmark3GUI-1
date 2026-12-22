@@ -11,6 +11,7 @@
 #include "agent/llmclient.h"
 #include "agent/agentengine.h"
 #include "agent/agenttab.h"
+#include "module/iso14443_4tab.h"
 
 namespace
 {
@@ -135,6 +136,8 @@ private slots:
     void testAgentEngineAnthropicRoundTrip();
     void testAgentEngineGeminiRoundTrip();
     void testAgentTabSmoke();
+    void testIso14443_4ParsersAndCommandBuilder();
+    void testIso14443_4TabSmoke();
 };
 
 void AgentTest::testCommandClassifierReadOnly()
@@ -620,6 +623,64 @@ void AgentTest::testAgentTabSmoke()
     QVERIFY(tab.engine() != nullptr);
     tab.stopAgent();
     QCOMPARE(tab.engine()->state(), AgentState::Idle);
+}
+
+void AgentTest::testIso14443_4ParsersAndCommandBuilder()
+{
+    const QString sampleInfo = QStringLiteral(
+        "\x1B[32m[+]\x1B[0m  UID: 04 11 22 33 44 55 66\n"
+        "[+] ATQA: 03 44\n"
+        "[+]  SAK: 20 [2]\n"
+        "[+]  ATS: 06 75 77 81 02 80 [ 02 F0 ]\n"
+        "[+] Historical bytes: 80\n"
+        "[+] Card supports ISO/IEC 14443-4\n");
+
+    const Iso14aInfo info = Iso14443_4Tab::parse14aInfo(sampleInfo);
+    QCOMPARE(info.uid, QStringLiteral("04 11 22 33 44 55 66"));
+    QCOMPARE(info.atqa, QStringLiteral("03 44"));
+    QCOMPARE(info.sak, QStringLiteral("20"));
+    QCOMPARE(info.ats, QStringLiteral("06 75 77 81 02 80"));
+    QCOMPARE(info.historicalBytes, QStringLiteral("80"));
+    QVERIFY(info.supportsIso14443_4);
+
+    QString err;
+    QCOMPARE(Iso14443_4Tab::buildApduCommand("00 a4 04 00 0e 32504159", true, true, true, &err),
+             QStringLiteral("hf 14a apdu -s -k -t -d 00A404000E32504159"));
+    QVERIFY(Iso14443_4Tab::buildApduCommand("00A4", true, false, false, &err).isEmpty());
+    QVERIFY(!err.isEmpty());
+    QVERIFY(Iso14443_4Tab::buildApduCommand("00A4ZZZZ", true, false, false, &err).isEmpty());
+
+    const ApduResponse resp = Iso14443_4Tab::parseApduResponse("[+] <<< 6F 10 84 0E 90 00\n");
+    QVERIFY(resp.parsed);
+    QCOMPARE(resp.dataHex, QStringLiteral("6F10840E"));
+    QCOMPARE(resp.swHex, QStringLiteral("9000"));
+    QCOMPARE(resp.swMeaning, QStringLiteral("Success"));
+
+    const ApduResponse errResp = Iso14443_4Tab::parseApduResponse("[+] <<< 6A 82\n");
+    QVERIFY(errResp.parsed);
+    QCOMPARE(errResp.dataHex, QString());
+    QCOMPARE(errResp.swHex, QStringLiteral("6A82"));
+    QVERIFY(errResp.swMeaning.contains("not found", Qt::CaseInsensitive));
+
+    const QStringList apps = Iso14443_4Tab::parseDesfireApps(
+        "[+] AID: 001122\n[+] 0xAABBCC\n[+] AID: 001122\n");
+    QCOMPARE(apps, QStringList({"001122", "AABBCC"}));
+}
+
+void AgentTest::testIso14443_4TabSmoke()
+{
+    Iso14443_4Tab tab;
+    QStringList executed;
+    tab.setCommandRunners(
+        [&executed](const QString& cmd, int) -> QString {
+            executed.append(cmd);
+            return QStringLiteral("[+] UID: 04 AA BB CC\n[+] ATQA: 03 44\n[+] SAK: 20 [2]\n");
+        },
+        [&executed](const QString& cmd) {
+            executed.append(cmd);
+        });
+    tab.setControlsEnabled(true);
+    QVERIFY(executed.isEmpty());
 }
 
 QTEST_MAIN(AgentTest)

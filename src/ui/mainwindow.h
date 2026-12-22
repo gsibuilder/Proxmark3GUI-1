@@ -30,6 +30,7 @@
 #include "agent/agenttab.h"
 #include "common/myeventfilter.h"
 #include "common/pm3process.h"
+#include "module/iso14443_4tab.h"
 #include "module/mifare.h"
 #include "module/lf.h"
 #include "module/t55xxtab.h"
@@ -255,6 +256,7 @@ private:
     QDir* clientWorkingDir;
 
     T55xxTab* t55xxTab;
+    Iso14443_4Tab* iso14443_4Tab;
     AgentTab* agentTab;
     Mifare* mifare;
     LF* lf;

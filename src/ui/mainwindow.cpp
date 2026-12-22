@@ -43,9 +43,14 @@ MainWindow::MainWindow(QWidget *parent):
     mifare = new Mifare(ui, util, this);
     lf = new LF(ui, util, this);
     t55xxTab = new T55xxTab(util);
+    iso14443_4Tab = new Iso14443_4Tab(this);
+    iso14443_4Tab->setCommandRunners(
+        [this](const QString& cmd, int timeoutMs) { return util->execCMDWithOutput(cmd, timeoutMs); },
+        [this](const QString& cmd) { util->execCMD(cmd); });
     agentTab = new AgentTab(settings, this);
     connect(lf, &LF::LFfreqConfChanged, this, &MainWindow::onLFfreqConfChanged);
     connect(t55xxTab, &T55xxTab::setParentGUIState, this, &MainWindow::setState);
+    connect(iso14443_4Tab, &Iso14443_4Tab::setParentGUIState, this, &MainWindow::setState);
     ui->funcTab->insertTab(2, t55xxTab, tr("T55xx"));
 
     keyEventFilter = new MyEventFilter(QEvent::KeyPress);
@@ -54,7 +59,8 @@ MainWindow::MainWindow(QWidget *parent):
     // hide unused tabs
 //    ui->funcTab->removeTab(1);
     ui->funcTab->removeTab(3);
-    ui->funcTab->insertTab(4, agentTab, tr("AI Agent"));
+    ui->funcTab->insertTab(4, iso14443_4Tab, tr("ISO 14443-4"));
+    ui->funcTab->insertTab(5, agentTab, tr("AI Agent"));
 
     portSearchTimer = new QTimer(this);
     portSearchTimer->setInterval(2000);
@@ -1497,6 +1503,8 @@ void MainWindow::setButtonsEnabled(bool st)
     ui->Raw_sendCMDButton->setEnabled(st);
     ui->LF_LFconfigGroupBox->setEnabled(st);
     ui->LF_operationGroupBox->setEnabled(st);
+    if(iso14443_4Tab != nullptr)
+        iso14443_4Tab->setControlsEnabled(st);
 }
 
 void MainWindow::on_GroupBox_clicked(bool checked)
